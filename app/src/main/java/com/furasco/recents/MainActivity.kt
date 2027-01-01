@@ -7,6 +7,8 @@ import android.os.IBinder
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -96,7 +98,7 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 20, 20, 20)
+            setPadding(20, 20, 20, 12)
             setBackgroundColor(Color.rgb(25, 25, 25))
         }
 
@@ -136,6 +138,40 @@ class MainActivity : Activity() {
             addView(container)
         }
 
+        val footerDivider = View(this).apply {
+            setBackgroundColor(Color.DKGRAY)
+        }
+
+        val credits = TextView(this).apply {
+            text = "Fatto da Orlando Giammarino"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 5)
+        }
+
+        val github = TextView(this).apply {
+            text = "GitHub · Furasco Recents"
+            textSize = 13f
+            setTextColor(Color.rgb(100, 181, 246))
+            gravity = Gravity.CENTER
+            setPadding(0, 5, 0, 5)
+            setOnClickListener {
+                openLink("https://github.com/Furasco/Furasco-Recents")
+            }
+        }
+
+        val email = TextView(this).apply {
+            text = "orlando.giammarino87@gmail.com"
+            textSize = 13f
+            setTextColor(Color.rgb(100, 181, 246))
+            gravity = Gravity.CENTER
+            setPadding(0, 5, 0, 8)
+            setOnClickListener {
+                openLink("mailto:orlando.giammarino87@gmail.com")
+            }
+        }
+
         root.addView(title)
         root.addView(status)
         root.addView(refresh)
@@ -146,7 +182,34 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, 0, 1f)
         )
 
+        root.addView(
+            footerDivider,
+            LinearLayout.LayoutParams(-1, 1)
+        )
+
+        root.addView(credits)
+        root.addView(github)
+        root.addView(email)
+
         setContentView(root)
+    }
+
+    private fun openLink(url: String) {
+        try {
+            val intent = if (url.startsWith("mailto:")) {
+                Intent(Intent.ACTION_SENDTO, Uri.parse(url))
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            }
+
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "Nessuna applicazione disponibile per aprire il collegamento.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     override fun onResume() {
