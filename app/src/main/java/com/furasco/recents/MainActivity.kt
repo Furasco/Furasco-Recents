@@ -2,19 +2,59 @@ package com.furasco.recents
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.IBinder
+import android.content.ComponentName
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.*
 import rikka.shizuku.Shizuku
+import rikka.shizuku.Shizuku.UserServiceArgs
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
     private val executor = Executors.newSingleThreadExecutor()
+
     private lateinit var container: LinearLayout
     private lateinit var status: TextView
+
+    private var commandService: ICommandService? = null
+    private var serviceBinding = false
+
+    private val userServiceArgs by lazy {
+        UserServiceArgs(
+            ComponentName(
+                packageName,
+                CommandUserService::class.java.name
+            )
+        )
+            .daemon(false)
+            .processNameSuffix("furasco_command")
+            .version(1)
+    }
+
+    private val serviceConnection = object : ServiceConnection {
+
+        override fun onServiceConnected(
+            name: ComponentName?,
+            service: IBinder?
+        ) {
+            commandService =
+                service?.let { ICommandService.Stub.asInterface(it) }
+
+            serviceBinding = true
+
+            refreshTasks()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            commandService = null
+            serviceBinding = false
+        }
+    }
 
     private data class RecentTask(
         val id: Int,
@@ -22,7 +62,9 @@ class MainActivity : Activity() {
     )
 
     private val permissionListener =
-        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        Shizuku.OnRequestPermissionResultListener {
+                requestCode, grantResult ->
+
             if (requestCode == 1001) {
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
                     refreshTasks()
@@ -59,12 +101,16 @@ class MainActivity : Activity() {
 
         val refresh = Button(this).apply {
             text = "Aggiorna"
-            setOnClickListener { refreshTasks() }
+            setOnClickListener {
+                refreshTasks()
+            }
         }
 
         val closeAll = Button(this).apply {
             text = "Chiudi tutte"
-            setOnClickListener { closeAllTasks() }
+            setOnClickListener {
+                closeAllTasks()
+            }
         }
 
         container = LinearLayout(this).apply {
@@ -79,9 +125,11 @@ class MainActivity : Activity() {
         root.addView(status)
         root.addView(refresh)
         root.addView(closeAll)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            -1, 0, 1f
-        ))
+
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
 
         setContentView(root)
     }
@@ -92,21 +140,58 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(permissionListener)
+        Shizuku.removeRequestPermissionResultListener(
+            permissionListener
+        )
+
+        if (serviceBinding) {
+            Shizuku.unbindUserService(
+                userServiceArgs,
+                serviceConnection,
+                true
+            )
+            serviceBinding = false
+            commandService = null
+        }
+
         executor.shutdown()
         super.onDestroy()
     }
 
     private fun refreshTasks() {
+
         if (!Shizuku.pingBinder()) {
             showStatus("Shizuku non è avviato.")
             return
         }
 
         if (Shizuku.checkSelfPermission() !=
-            PackageManager.PERMISSION_GRANTED) {
+            PackageManager.PERMISSION_GRANTED
+        ) {
             Shizuku.requestPermission(1001)
             showStatus("In attesa dell'autorizzazione Shizuku.")
+            return
+        }
+
+        if (commandService == null) {
+
+            if (!serviceBinding) {
+                try {
+                    serviceBinding = true
+
+                    Shizuku.bindUserService(
+                        userServiceArgs,
+                        serviceConnection
+                    )
+
+                    showStatus("Connessione a Shizuku...")
+
+                } catch (e: Exception) {
+                    serviceBinding = false
+                    showStatus("Errore Shizuku: ${e.message}")
+                }
+            }
+
             return
         }
 
@@ -120,6 +205,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     displayTasks(tasks)
                 }
+
             } catch (e: Exception) {
                 showStatus("Errore: ${e.message}")
             }
@@ -127,24 +213,29 @@ class MainActivity : Activity() {
     }
 
     private fun parseTasks(output: String): List<RecentTask> {
+
         val result = mutableMapOf<Int, String>()
         var currentId: Int? = null
 
         val taskRegex = Regex(
             """(?:TaskRecord|Task)\{[^}]*#(\d+)"""
         )
+
         val packageRegex = Regex(
             """\bA=([A-Za-z0-9_.]+)"""
         )
+
         val activityRegex = Regex(
             """realActivity=ComponentInfo\{([A-Za-z0-9_.]+)/"""
         )
 
         for (line in output.lines()) {
+
             val taskMatch = taskRegex.find(line)
 
             if (taskMatch != null) {
-                currentId = taskMatch.groupValues[1].toIntOrNull()
+                currentId =
+                    taskMatch.groupValues[1].toIntOrNull()
             }
 
             val id = currentId ?: continue
@@ -159,10 +250,13 @@ class MainActivity : Activity() {
             }
         }
 
-        return result.map { RecentTask(it.key, it.value) }
+        return result.map {
+            RecentTask(it.key, it.value)
+        }
     }
 
     private fun displayTasks(tasks: List<RecentTask>) {
+
         container.removeAllViews()
 
         if (tasks.isEmpty()) {
@@ -173,6 +267,7 @@ class MainActivity : Activity() {
         showStatus("${tasks.size} schede recenti")
 
         for (task in tasks) {
+
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -180,6 +275,7 @@ class MainActivity : Activity() {
             }
 
             val icon = ImageView(this)
+
             val label = TextView(this).apply {
                 textSize = 14f
                 setTextColor(Color.WHITE)
@@ -188,14 +284,17 @@ class MainActivity : Activity() {
 
             try {
                 val info = packageManager.getApplicationInfo(
-                    task.packageName, 0
+                    task.packageName,
+                    0
                 )
+
                 icon.setImageDrawable(
                     packageManager.getApplicationIcon(info)
                 )
-                label.text = packageManager.getApplicationLabel(
-                    info
-                ).toString()
+
+                label.text =
+                    packageManager.getApplicationLabel(info).toString()
+
             } catch (_: Exception) {
                 label.text = task.packageName
             }
@@ -208,27 +307,36 @@ class MainActivity : Activity() {
             }
 
             row.addView(icon, 64, 64)
-            row.addView(label, LinearLayout.LayoutParams(
-                0, -2, 1f
-            ))
-            row.addView(close)
 
+            row.addView(
+                label,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+
+            row.addView(close)
             container.addView(row)
 
             val divider = View(this).apply {
                 setBackgroundColor(Color.DKGRAY)
             }
-            container.addView(divider,
-                LinearLayout.LayoutParams(-1, 1))
+
+            container.addView(
+                divider,
+                LinearLayout.LayoutParams(-1, 1)
+            )
         }
     }
 
     private fun removeTask(id: Int) {
+
         executor.execute {
             try {
                 runShell("am task remove $id")
+
                 Thread.sleep(400)
+
                 refreshTasks()
+
             } catch (e: Exception) {
                 showStatus("Errore chiusura: ${e.message}")
             }
@@ -236,6 +344,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeAllTasks() {
+
         executor.execute {
             try {
                 val output = runShell("dumpsys activity recents")
@@ -246,7 +355,9 @@ class MainActivity : Activity() {
                 }
 
                 Thread.sleep(500)
+
                 refreshTasks()
+
             } catch (e: Exception) {
                 showStatus("Errore: ${e.message}")
             }
@@ -254,16 +365,11 @@ class MainActivity : Activity() {
     }
 
     private fun runShell(command: String): String {
-        val process = Shizuku.newProcess(
-            arrayOf("sh", "-c", command),
-            null,
-            null
-        )
-        process.inputStream.bufferedReader().use {
-            val output = it.readText()
-            process.waitFor()
-            return output
-        }
+
+        return commandService?.execute(command)
+            ?: throw IllegalStateException(
+                "Servizio Shizuku non disponibile"
+            )
     }
 
     private fun showStatus(message: String) {
