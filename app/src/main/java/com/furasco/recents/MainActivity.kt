@@ -36,8 +36,28 @@ class MainActivity : Activity() {
         )
             .daemon(false)
             .processNameSuffix("furasco_command")
-            .version(2)
+            .version(3)
     }
+
+    private data class RecentTask(
+        val taskId: Int,
+        val stackId: Int,
+        val packageName: String,
+        val component: String
+    )
+
+    private val permissionListener =
+        Shizuku.OnRequestPermissionResultListener {
+            requestCode, grantResult ->
+
+            if (requestCode == 1001) {
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    refreshTasks()
+                } else {
+                    showStatus("Autorizzazione Shizuku negata.")
+                }
+            }
+        }
 
     private val serviceConnection = object : ServiceConnection {
 
@@ -68,25 +88,6 @@ class MainActivity : Activity() {
             }
         }
     }
-
-    private data class RecentTask(
-        val taskId: Int,
-        val stackId: Int,
-        val packageName: String
-    )
-
-    private val permissionListener =
-        Shizuku.OnRequestPermissionResultListener {
-            requestCode, grantResult ->
-
-            if (requestCode == 1001) {
-                if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    refreshTasks()
-                } else {
-                    showStatus("Autorizzazione Shizuku negata.")
-                }
-            }
-        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -164,6 +165,7 @@ class MainActivity : Activity() {
                 serviceConnection,
                 true
             )
+
             serviceBinding = false
             commandService = null
         }
@@ -209,11 +211,11 @@ class MainActivity : Activity() {
             return
         }
 
-        showStatus("Lettura delle app recenti...")
+        showStatus("Lettura delle schede recenti...")
 
         executor.execute {
             try {
-                val output = runShell("dumpsys activity recents")
+                val output = runShell("__RECENTS__")
                 val tasks = parseTasks(output)
 
                 runOnUiThread {
@@ -221,43 +223,39 @@ class MainActivity : Activity() {
                 }
 
             } catch (e: Exception) {
-                showStatus("Errore: ${e.message}")
+                showStatus("Errore lettura: ${e.message}")
             }
         }
     }
 
     private fun parseTasks(output: String): List<RecentTask> {
 
-        val result = mutableListOf<RecentTask>()
+        return output.lines()
+            .mapNotNull { line ->
 
-        val taskRegex = Regex(
-            """Recent #\d+:\s+Task\{[^}]*#(\d+)[^}]*A=\d+:([A-Za-z0-9_.]+).*?StackId=(\d+)"""
-        )
+                val parts = line.trim().split("|")
 
-        for (line in output.lines()) {
+                if (parts.size < 4) return@mapNotNull null
 
-            val match = taskRegex.find(line) ?: continue
+                val taskId = parts[0].toIntOrNull()
+                    ?: return@mapNotNull null
 
-            val taskId = match.groupValues[1].toIntOrNull()
-                ?: continue
+                val stackId = parts[1].toIntOrNull() ?: -1
+                val pkg = parts[2]
+                val component = parts[3]
 
-            val pkg = match.groupValues[2]
+                if (pkg.isBlank() || pkg == packageName) {
+                    return@mapNotNull null
+                }
 
-            val stackId = match.groupValues[3].toIntOrNull()
-                ?: continue
-
-            if (pkg == packageName) continue
-
-            result.add(
                 RecentTask(
-                    taskId = taskId,
-                    stackId = stackId,
-                    packageName = pkg
+                    taskId,
+                    stackId,
+                    pkg,
+                    component
                 )
-            )
-        }
-
-        return result.distinctBy { it.taskId }
+            }
+            .distinctBy { it.taskId }
     }
 
     private fun displayTasks(tasks: List<RecentTask>) {
@@ -265,7 +263,7 @@ class MainActivity : Activity() {
         container.removeAllViews()
 
         if (tasks.isEmpty()) {
-            showStatus("Nessuna app recente trovata.")
+            showStatus("Nessuna scheda recente trovata.")
             return
         }
 
@@ -336,9 +334,17 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
-                runShell("am stack remove ${task.stackId}")
+                val result = runShell(
+                    "__REMOVE_TASK__:${task.taskId}"
+                )
 
-                Thread.sleep(400)
+                if (!result.startsWith("OK|")) {
+                    throw IllegalStateException(
+                        "Il task ${task.taskId} non è stato rimosso: $result"
+                    )
+                }
+
+                Thread.sleep(300)
 
                 runOnUiThread {
                     refreshTasks()
@@ -354,21 +360,31 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
-                val output = runShell("dumpsys activity recents")
-                val tasks = parseTasks(output)
+                showStatus("Chiusura delle schede recenti...")
 
-                for (task in tasks) {
-                    runShell("am stack remove ${task.stackId}")
-                }
+                val result = runShell("__CLOSE_ALL__")
+                val parts = result.trim().split("|")
 
-                Thread.sleep(500)
+                if (parts.size >= 3 && parts[0] == "RESULT") {
+                    val closed = parts[1]
+                    val failed = parts[2]
 
-                runOnUiThread {
-                    refreshTasks()
+                    runOnUiThread {
+                        showStatus(
+                            "Chiuse: $closed  |  Non chiuse: $failed"
+                        )
+                        refreshTasks()
+                    }
+                } else {
+                    throw IllegalStateException(
+                        "Risposta inattesa: $result"
+                    )
                 }
 
             } catch (e: Exception) {
-                showStatus("Errore: ${e.message}")
+                showStatus(
+                    "Errore chiusura collettiva: ${e.message}"
+                )
             }
         }
     }
