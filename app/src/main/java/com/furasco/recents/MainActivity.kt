@@ -70,13 +70,8 @@ class MainActivity : Activity() {
     }
 
     private data class RecentTask(
-        val id: Int,
-        val packageName: String
-    )
-
-    private data class RecentStack(
-        val id: Int,
         val taskId: Int,
+        val stackId: Int,
         val packageName: String
     )
 
@@ -233,92 +228,36 @@ class MainActivity : Activity() {
 
     private fun parseTasks(output: String): List<RecentTask> {
 
-        val result = mutableMapOf<Int, String>()
-        var currentId: Int? = null
+        val result = mutableListOf<RecentTask>()
 
         val taskRegex = Regex(
-            """(?:TaskRecord|Task)\{[^}]*#(\d+)"""
-        )
-
-        val packageRegex = Regex(
-            """\bA=([A-Za-z0-9_.]+)"""
-        )
-
-        val activityRegex = Regex(
-            """realActivity=ComponentInfo\{([A-Za-z0-9_.]+)/"""
+            """Recent #\d+:\s+Task\{[^}]*#(\d+)[^}]*A=\d+:([A-Za-z0-9_.]+).*?StackId=(\d+)"""
         )
 
         for (line in output.lines()) {
 
-            val taskMatch = taskRegex.find(line)
+            val match = taskRegex.find(line) ?: continue
 
-            if (taskMatch != null) {
-                currentId =
-                    taskMatch.groupValues[1].toIntOrNull()
-            }
+            val taskId = match.groupValues[1].toIntOrNull()
+                ?: continue
 
-            val id = currentId ?: continue
+            val pkg = match.groupValues[2]
 
-            val pkg = packageRegex.find(line)
-                ?.groupValues?.get(1)
-                ?: activityRegex.find(line)
-                    ?.groupValues?.get(1)
+            val stackId = match.groupValues[3].toIntOrNull()
+                ?: continue
 
-            if (pkg != null && pkg != packageName) {
-                result[id] = pkg
-            }
+            if (pkg == packageName) continue
+
+            result.add(
+                RecentTask(
+                    taskId = taskId,
+                    stackId = stackId,
+                    packageName = pkg
+                )
+            )
         }
 
-        return result.map {
-            RecentTask(it.key, it.value)
-        }
-    }
-
-    private fun parseStacks(output: String): List<RecentStack> {
-
-        val result = mutableListOf<RecentStack>()
-
-        var stackId: Int? = null
-
-        val stackRegex = Regex(
-            """Stack id=(\d+)"""
-        )
-
-        val taskRegex = Regex(
-            """taskId=(\d+):\s+([A-Za-z0-9_.]+)/"""
-        )
-
-        for (line in output.lines()) {
-
-            val stackMatch = stackRegex.find(line)
-
-            if (stackMatch != null) {
-                stackId =
-                    stackMatch.groupValues[1].toIntOrNull()
-                continue
-            }
-
-            val taskMatch = taskRegex.find(line)
-
-            if (taskMatch != null) {
-
-                val sid = stackId ?: continue
-
-                val taskId =
-                    taskMatch.groupValues[1].toIntOrNull()
-                        ?: continue
-
-                val pkg = taskMatch.groupValues[2]
-
-                if (pkg != packageName) {
-                    result.add(
-                        RecentStack(sid, taskId, pkg)
-                    )
-                }
-            }
-        }
-
-        return result
+        return result.distinctBy { it.taskId }
     }
 
     private fun displayTasks(tasks: List<RecentTask>) {
@@ -368,7 +307,7 @@ class MainActivity : Activity() {
             val close = Button(this).apply {
                 text = "Chiudi"
                 setOnClickListener {
-                    removeTask(task.id)
+                    removeTask(task)
                 }
             }
 
@@ -393,20 +332,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun removeTask(id: Int) {
+    private fun removeTask(task: RecentTask) {
 
         executor.execute {
             try {
-                val output = runShell("am stack list")
-                val stacks = parseStacks(output)
-
-                val stack = stacks.firstOrNull {
-                    it.taskId == id
-                } ?: throw IllegalStateException(
-                    "Stack non trovato per il task $id"
-                )
-
-                runShell("am stack remove ${stack.id}")
+                runShell("am stack remove ${task.stackId}")
 
                 Thread.sleep(400)
 
@@ -424,11 +354,11 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
-                val output = runShell("am stack list")
-                val stacks = parseStacks(output)
+                val output = runShell("dumpsys activity recents")
+                val tasks = parseTasks(output)
 
-                for (stack in stacks) {
-                    runShell("am stack remove ${stack.id}")
+                for (task in tasks) {
+                    runShell("am stack remove ${task.stackId}")
                 }
 
                 Thread.sleep(500)
