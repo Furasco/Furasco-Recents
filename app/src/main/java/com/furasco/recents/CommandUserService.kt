@@ -1,3 +1,4 @@
+
 package com.furasco.recents
 
 import android.os.RemoteException
@@ -24,5 +25,9 @@ class CommandUserService : ICommandService.Stub() {
         }
 
         return output
+    }
+
+    override fun destroy() {
+        System.exit(0)
     }
 }
