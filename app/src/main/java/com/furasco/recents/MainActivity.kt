@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             commandService = null
             serviceBinding = false
 
-            showStatus("Connessione Shizuku interrotta. Riconnessione...")
+            showStatus("Connessione Shizuku interrotta.")
 
             runOnUiThread {
                 refreshTasks()
@@ -74,9 +74,15 @@ class MainActivity : Activity() {
         val packageName: String
     )
 
+    private data class RecentStack(
+        val id: Int,
+        val taskId: Int,
+        val packageName: String
+    )
+
     private val permissionListener =
         Shizuku.OnRequestPermissionResultListener {
-                requestCode, grantResult ->
+            requestCode, grantResult ->
 
             if (requestCode == 1001) {
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
@@ -268,6 +274,53 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun parseStacks(output: String): List<RecentStack> {
+
+        val result = mutableListOf<RecentStack>()
+
+        var stackId: Int? = null
+
+        val stackRegex = Regex(
+            """Stack id=(\d+)"""
+        )
+
+        val taskRegex = Regex(
+            """taskId=(\d+):\s+([A-Za-z0-9_.]+)/"""
+        )
+
+        for (line in output.lines()) {
+
+            val stackMatch = stackRegex.find(line)
+
+            if (stackMatch != null) {
+                stackId =
+                    stackMatch.groupValues[1].toIntOrNull()
+                continue
+            }
+
+            val taskMatch = taskRegex.find(line)
+
+            if (taskMatch != null) {
+
+                val sid = stackId ?: continue
+
+                val taskId =
+                    taskMatch.groupValues[1].toIntOrNull()
+                        ?: continue
+
+                val pkg = taskMatch.groupValues[2]
+
+                if (pkg != packageName) {
+                    result.add(
+                        RecentStack(sid, taskId, pkg)
+                    )
+                }
+            }
+        }
+
+        return result
+    }
+
     private fun displayTasks(tasks: List<RecentTask>) {
 
         container.removeAllViews()
@@ -344,7 +397,16 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
-                runShell("am task remove $id")
+                val output = runShell("am stack list")
+                val stacks = parseStacks(output)
+
+                val stack = stacks.firstOrNull {
+                    it.taskId == id
+                } ?: throw IllegalStateException(
+                    "Stack non trovato per il task $id"
+                )
+
+                runShell("am stack remove ${stack.id}")
 
                 Thread.sleep(400)
 
@@ -362,11 +424,11 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
-                val output = runShell("dumpsys activity recents")
-                val tasks = parseTasks(output)
+                val output = runShell("am stack list")
+                val stacks = parseStacks(output)
 
-                for (task in tasks) {
-                    runShell("am task remove ${task.id}")
+                for (stack in stacks) {
+                    runShell("am stack remove ${stack.id}")
                 }
 
                 Thread.sleep(500)
