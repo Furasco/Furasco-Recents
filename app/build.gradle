@@ -1,4 +1,3 @@
-
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -7,6 +6,10 @@ plugins {
 android {
     namespace 'com.furasco.recents'
     compileSdk 35
+
+    buildFeatures {
+        aidl true
+    }
 
     defaultConfig {
         applicationId 'com.furasco.recents'
