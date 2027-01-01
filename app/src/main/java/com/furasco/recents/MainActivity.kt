@@ -116,13 +116,6 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 15)
         }
 
-        val refresh = Button(this).apply {
-            text = "Aggiorna"
-            setOnClickListener {
-                refreshTasks()
-            }
-        }
-
         val closeAll = Button(this).apply {
             text = "Chiudi tutte"
             setOnClickListener {
@@ -181,7 +174,6 @@ class MainActivity : Activity() {
 
         root.addView(title)
         root.addView(status)
-        root.addView(refresh)
         root.addView(closeAll)
         root.addView(exitApp)
 
