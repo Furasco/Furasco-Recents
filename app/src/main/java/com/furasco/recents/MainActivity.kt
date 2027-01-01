@@ -130,6 +130,13 @@ class MainActivity : Activity() {
             }
         }
 
+        val exitApp = Button(this).apply {
+            text = "Esci da Furasco Recents"
+            setOnClickListener {
+                confirmExitApp()
+            }
+        }
+
         container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -176,6 +183,7 @@ class MainActivity : Activity() {
         root.addView(status)
         root.addView(refresh)
         root.addView(closeAll)
+        root.addView(exitApp)
 
         root.addView(
             scroll,
@@ -194,6 +202,20 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    private fun confirmExitApp() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Chiudere Furasco Recents?")
+            .setMessage(
+                "Furasco Recents verrà chiusa e rimossa dalle app recenti. " +
+                "Shizuku resterà attivo e l'autorizzazione verrà mantenuta."
+            )
+            .setNegativeButton("Annulla", null)
+            .setPositiveButton("Esci") { _, _ ->
+                finishAndRemoveTask()
+            }
+            .show()
+    }
+
     private fun openLink(url: String) {
         try {
             val intent = if (url.startsWith("mailto:")) {
@@ -203,6 +225,7 @@ class MainActivity : Activity() {
             }
 
             startActivity(intent)
+
         } catch (_: Exception) {
             Toast.makeText(
                 this,
@@ -420,7 +443,6 @@ class MainActivity : Activity() {
     }
 
     private fun closeAllTasks() {
-
         executor.execute {
             try {
                 showStatus("Chiusura delle schede recenti...")
@@ -438,6 +460,7 @@ class MainActivity : Activity() {
                         )
                         refreshTasks()
                     }
+
                 } else {
                     throw IllegalStateException(
                         "Risposta inattesa: $result"
