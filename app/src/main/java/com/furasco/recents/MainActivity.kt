@@ -1,3 +1,4 @@
+
 package com.furasco.recents
 
 import android.app.Activity
@@ -21,7 +22,9 @@ class MainActivity : Activity() {
     private lateinit var container: LinearLayout
     private lateinit var status: TextView
 
+    @Volatile
     private var commandService: ICommandService? = null
+
     private var serviceBinding = false
 
     private val userServiceArgs by lazy {
@@ -33,7 +36,7 @@ class MainActivity : Activity() {
         )
             .daemon(false)
             .processNameSuffix("furasco_command")
-            .version(1)
+            .version(2)
     }
 
     private val serviceConnection = object : ServiceConnection {
@@ -45,14 +48,24 @@ class MainActivity : Activity() {
             commandService =
                 service?.let { ICommandService.Stub.asInterface(it) }
 
-            serviceBinding = true
+            serviceBinding = commandService != null
 
-            refreshTasks()
+            if (commandService != null) {
+                refreshTasks()
+            } else {
+                showStatus("Errore: Binder Shizuku non valido.")
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             commandService = null
             serviceBinding = false
+
+            showStatus("Connessione Shizuku interrotta. Riconnessione...")
+
+            runOnUiThread {
+                refreshTasks()
+            }
         }
     }
 
@@ -335,7 +348,9 @@ class MainActivity : Activity() {
 
                 Thread.sleep(400)
 
-                refreshTasks()
+                runOnUiThread {
+                    refreshTasks()
+                }
 
             } catch (e: Exception) {
                 showStatus("Errore chiusura: ${e.message}")
@@ -356,7 +371,9 @@ class MainActivity : Activity() {
 
                 Thread.sleep(500)
 
-                refreshTasks()
+                runOnUiThread {
+                    refreshTasks()
+                }
 
             } catch (e: Exception) {
                 showStatus("Errore: ${e.message}")
@@ -366,10 +383,12 @@ class MainActivity : Activity() {
 
     private fun runShell(command: String): String {
 
-        return commandService?.execute(command)
+        val service = commandService
             ?: throw IllegalStateException(
                 "Servizio Shizuku non disponibile"
             )
+
+        return service.execute(command)
     }
 
     private fun showStatus(message: String) {
