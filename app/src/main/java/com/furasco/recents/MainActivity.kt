@@ -1,4 +1,3 @@
-
 package com.furasco.recents
 
 import android.app.Activity
@@ -68,7 +67,9 @@ class MainActivity : Activity() {
             service: IBinder?
         ) {
             commandService =
-                service?.let { ICommandService.Stub.asInterface(it) }
+                service?.let {
+                    ICommandService.Stub.asInterface(it)
+                }
 
             serviceBinding = commandService != null
 
@@ -199,7 +200,7 @@ class MainActivity : Activity() {
             .setTitle("Chiudere Furasco Recents?")
             .setMessage(
                 "Furasco Recents verrà chiusa e rimossa dalle app recenti. " +
-                "Shizuku resterà attivo e l'autorizzazione verrà mantenuta."
+                    "Shizuku resterà attivo e l'autorizzazione verrà mantenuta."
             )
             .setNegativeButton("Annulla", null)
             .setPositiveButton("Esci") { _, _ ->
@@ -259,7 +260,8 @@ class MainActivity : Activity() {
             return
         }
 
-        if (Shizuku.checkSelfPermission() !=
+        if (
+            Shizuku.checkSelfPermission() !=
             PackageManager.PERMISSION_GRANTED
         ) {
             Shizuku.requestPermission(1001)
@@ -313,7 +315,9 @@ class MainActivity : Activity() {
 
                 val parts = line.trim().split("|")
 
-                if (parts.size < 4) return@mapNotNull null
+                if (parts.size < 4) {
+                    return@mapNotNull null
+                }
 
                 val taskId = parts[0].toIntOrNull()
                     ?: return@mapNotNull null
@@ -380,19 +384,15 @@ class MainActivity : Activity() {
                 label.text = task.packageName
             }
 
-            // NUOVO PULSANTE APRI
             val open = Button(this).apply {
                 text = "Apri"
-
                 setOnClickListener {
                     openTask(task)
                 }
             }
 
-            // PULSANTE CHIUDI ORIGINALE
             val close = Button(this).apply {
                 text = "Chiudi"
-
                 setOnClickListener {
                     removeTask(task)
                 }
@@ -405,7 +405,6 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
 
-            // Ordine: APRI -> CHIUDI
             row.addView(open)
             row.addView(close)
 
@@ -422,30 +421,32 @@ class MainActivity : Activity() {
         }
     }
 
-    // NUOVA FUNZIONE: PORTA IL TASK IN PRIMO PIANO
     private fun openTask(task: RecentTask) {
 
         executor.execute {
             try {
+                showStatus("Apertura di ${task.packageName}...")
+
                 val result = runShell(
                     "__MOVE_TASK__:${task.taskId}"
                 )
 
                 if (!result.startsWith("OK|")) {
-                    throw IllegalStateException(result)
+                    throw IllegalStateException(
+                        "Risposta inattesa dal servizio: $result"
+                    )
                 }
 
-                runOnUiThread {
-                    showStatus("Apertura di ${task.packageName}...")
-                }
+                showStatus("Apertura di ${task.packageName}...")
 
             } catch (e: Exception) {
-                showStatus("Errore apertura: ${e.message}")
+                showStatus(
+                    "Errore apertura: ${e.message ?: "errore sconosciuto"}"
+                )
             }
         }
     }
 
-    // CHIUSURA ORIGINALE, INVARIATA
     private fun removeTask(task: RecentTask) {
 
         executor.execute {
@@ -515,6 +516,9 @@ class MainActivity : Activity() {
             )
 
         return service.execute(command)
+            ?: throw IllegalStateException(
+                "Il servizio Shizuku ha restituito una risposta nulla: $command"
+            )
     }
 
     private fun showStatus(message: String) {
