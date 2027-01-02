@@ -380,8 +380,19 @@ class MainActivity : Activity() {
                 label.text = task.packageName
             }
 
+            // NUOVO PULSANTE APRI
+            val open = Button(this).apply {
+                text = "Apri"
+
+                setOnClickListener {
+                    openTask(task)
+                }
+            }
+
+            // PULSANTE CHIUDI ORIGINALE
             val close = Button(this).apply {
                 text = "Chiudi"
+
                 setOnClickListener {
                     removeTask(task)
                 }
@@ -394,7 +405,10 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, -2, 1f)
             )
 
+            // Ordine: APRI -> CHIUDI
+            row.addView(open)
             row.addView(close)
+
             container.addView(row)
 
             val divider = View(this).apply {
@@ -408,6 +422,30 @@ class MainActivity : Activity() {
         }
     }
 
+    // NUOVA FUNZIONE: PORTA IL TASK IN PRIMO PIANO
+    private fun openTask(task: RecentTask) {
+
+        executor.execute {
+            try {
+                val result = runShell(
+                    "__MOVE_TASK__:${task.taskId}"
+                )
+
+                if (!result.startsWith("OK|")) {
+                    throw IllegalStateException(result)
+                }
+
+                runOnUiThread {
+                    showStatus("Apertura di ${task.packageName}...")
+                }
+
+            } catch (e: Exception) {
+                showStatus("Errore apertura: ${e.message}")
+            }
+        }
+    }
+
+    // CHIUSURA ORIGINALE, INVARIATA
     private fun removeTask(task: RecentTask) {
 
         executor.execute {
@@ -435,6 +473,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeAllTasks() {
+
         executor.execute {
             try {
                 showStatus("Chiusura delle schede recenti...")
@@ -443,6 +482,7 @@ class MainActivity : Activity() {
                 val parts = result.trim().split("|")
 
                 if (parts.size >= 3 && parts[0] == "RESULT") {
+
                     val closed = parts[1]
                     val failed = parts[2]
 
