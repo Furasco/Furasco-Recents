@@ -1,3 +1,4 @@
+
 package com.furasco.recents
 
 import android.os.RemoteException
@@ -21,23 +22,21 @@ class CommandUserService : ICommandService.Stub() {
     override fun execute(command: String): String {
         return try {
             when {
-                command == CMD_RECENTS ->
-                    getRecentTasks()
+                command == CMD_RECENTS -> getRecentTasks()
 
-                command == CMD_CLOSE_ALL ->
-                    closeAllRecentTasks()
+                command == CMD_CLOSE_ALL -> closeAllRecentTasks()
 
                 command.startsWith(CMD_REMOVE_PREFIX) -> {
-                    val id = command
-                        .substring(CMD_REMOVE_PREFIX.length)
-                        .toInt()
+                    val id = command.substring(
+                        CMD_REMOVE_PREFIX.length
+                    ).toInt()
                     removeRecentTask(id)
                 }
 
                 command.startsWith(CMD_MOVE_PREFIX) -> {
-                    val id = command
-                        .substring(CMD_MOVE_PREFIX.length)
-                        .toInt()
+                    val id = command.substring(
+                        CMD_MOVE_PREFIX.length
+                    ).toInt()
                     moveRecentTaskToFront(id)
                 }
 
@@ -80,36 +79,30 @@ class CommandUserService : ICommandService.Stub() {
 
         val method = when (methodName) {
 
-            "getRecentTasks" ->
-                interfaceClass.getMethod(
-                    methodName,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType
-                )
+            "getRecentTasks" -> interfaceClass.getMethod(
+                methodName,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType
+            )
 
-            "removeTask" ->
-                interfaceClass.getMethod(
-                    methodName,
-                    Int::class.javaPrimitiveType
-                )
+            "removeTask" -> interfaceClass.getMethod(
+                methodName,
+                Int::class.javaPrimitiveType
+            )
 
-            "moveTaskToFront" ->
-                interfaceClass.getMethod(
-                    methodName,
-                    Class.forName(
-                        "android.app.IApplicationThread"
-                    ),
-                    String::class.java,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Bundle::class.java
-                )
+            "moveTaskToFront" -> interfaceClass.getMethod(
+                methodName,
+                Class.forName("android.app.IApplicationThread"),
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                Bundle::class.java
+            )
 
-            else ->
-                throw IllegalArgumentException(
-                    "Metodo non supportato: $methodName"
-                )
+            else -> throw IllegalArgumentException(
+                "Metodo non supportato: $methodName"
+            )
         }
 
         return try {
@@ -117,6 +110,37 @@ class CommandUserService : ICommandService.Stub() {
         } catch (e: InvocationTargetException) {
             throw e.targetException
         }
+    }
+
+    private fun getApplicationThread(): Any {
+
+        val activityThreadClass =
+            Class.forName("android.app.ActivityThread")
+
+        val currentActivityThread =
+            activityThreadClass.getDeclaredMethod(
+                "currentActivityThread"
+            )
+
+        currentActivityThread.isAccessible = true
+
+        val activityThread =
+            currentActivityThread.invoke(null)
+                ?: throw IllegalStateException(
+                    "ActivityThread non disponibile"
+                )
+
+        val getApplicationThread =
+            activityThreadClass.getDeclaredMethod(
+                "getApplicationThread"
+            )
+
+        getApplicationThread.isAccessible = true
+
+        return getApplicationThread.invoke(activityThread)
+            ?: throw IllegalStateException(
+                "ApplicationThread non disponibile"
+            )
     }
 
     private fun readIntField(
@@ -146,13 +170,16 @@ class CommandUserService : ICommandService.Stub() {
     ): ComponentName? {
 
         val top = readObjectField(info, "topActivity")
+
         if (top is ComponentName) return top
 
         val baseIntent =
             readObjectField(info, "baseIntent")
 
         if (baseIntent is Intent) {
-            baseIntent.component?.let { return it }
+            baseIntent.component?.let {
+                return it
+            }
         }
 
         val original =
@@ -178,6 +205,7 @@ class CommandUserService : ICommandService.Stub() {
         val entries = mutableListOf<RecentEntry>()
 
         for (info in list) {
+
             if (info == null) continue
 
             val taskId =
@@ -191,7 +219,9 @@ class CommandUserService : ICommandService.Stub() {
             val activityType =
                 readIntField(info, "activityType")
 
-            if (activityType == ACTIVITY_TYPE_HOME) continue
+            if (activityType == ACTIVITY_TYPE_HOME) {
+                continue
+            }
 
             val component =
                 getTaskComponent(info) ?: continue
@@ -201,7 +231,9 @@ class CommandUserService : ICommandService.Stub() {
             if (
                 packageName.isBlank() ||
                 packageName == "com.furasco.recents"
-            ) continue
+            ) {
+                continue
+            }
 
             entries.add(
                 RecentEntry(
@@ -247,39 +279,21 @@ class CommandUserService : ICommandService.Stub() {
     ): String {
 
         val taskExists =
-            readRecentTasks().any { it.taskId == taskId }
+            readRecentTasks().any {
+                it.taskId == taskId
+            }
 
         if (!taskExists) {
             return "NOT_FOUND|$taskId"
         }
 
-        val activityThreadClass =
-            Class.forName("android.app.ActivityThread")
-
-        val currentActivityThread =
-            activityThreadClass
-                .getDeclaredMethod("currentActivityThread")
-                .invoke(null)
-                ?: throw IllegalStateException(
-                    "ActivityThread non disponibile"
-                )
-
-        val getApplicationThread =
-            activityThreadClass
-                .getDeclaredMethod("getApplicationThread")
-
-        getApplicationThread.isAccessible = true
-
         val applicationThread =
-            getApplicationThread.invoke(currentActivityThread)
-                ?: throw IllegalStateException(
-                    "ApplicationThread non disponibile"
-                )
+            getApplicationThread()
 
         invokeSystem(
             "moveTaskToFront",
             applicationThread,
-            "com.furasco.recents",
+            "com.android.shell",
             taskId,
             0,
             null
@@ -303,7 +317,11 @@ class CommandUserService : ICommandService.Stub() {
                         task.taskId
                     ) as? Boolean ?: false
 
-                if (removed) closed++ else failed++
+                if (removed) {
+                    closed++
+                } else {
+                    failed++
+                }
 
             } catch (_: Exception) {
                 failed++
@@ -313,7 +331,9 @@ class CommandUserService : ICommandService.Stub() {
         return "RESULT|$closed|$failed"
     }
 
-    private fun executeShell(command: String): String {
+    private fun executeShell(
+        command: String
+    ): String {
 
         val process = Runtime.getRuntime().exec(
             arrayOf("sh", "-c", command)
